@@ -1,0 +1,154 @@
+
+pipeline {
+    agent {
+        label 'terraform-agent'
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        timeout(time: 45, unit: 'MINUTES')
+    }
+
+    environment {
+        AWS_DEFAULT_REGION = 'us-east-1'
+        TF_IN_AUTOMATION  = 'true'
+        TF_INPUT          = 'false'
+        TF_DIR            = 'terraform'
+        TF_PLAN           = 'tfplan'
+    }
+
+    stages {
+
+        // 1. GET TERRAFORM CODE FROM GITHUB
+        stage('Checkout') {
+            steps {
+                checkout scm
+
+                echo 'Terraform source code downloaded.'
+            }
+        }
+
+        // 2. CHECK TOOL VERSIONS AND AWS ACCESS
+        stage('Check Environment') {
+            steps {
+                sh '''
+                    set -e
+
+                    terraform version
+                    aws --version
+
+                    aws sts get-caller-identity
+                '''
+            }
+        }
+
+        // 3. TERRAFORM INITIALIZATION
+        stage('Terraform Init') {
+            steps {
+                dir("${TF_DIR}") {
+                    sh '''
+                        terraform init \
+                          -input=false \
+                          -no-color
+                    '''
+                }
+            }
+        }
+
+        // 4. CHECK TERRAFORM FORMATTING
+        stage('Terraform Format') {
+            steps {
+                dir("${TF_DIR}") {
+                    sh '''
+                        terraform fmt -check -recursive
+                    '''
+                }
+            }
+        }
+
+        // 5. VALIDATE TERRAFORM CONFIGURATION
+        stage('Terraform Validate') {
+            steps {
+                dir("${TF_DIR}") {
+                    sh '''
+                        terraform validate
+                    '''
+                }
+            }
+        }
+
+        // 6. GENERATE INFRASTRUCTURE PLAN
+        stage('Terraform Plan') {
+            steps {
+                dir("${TF_DIR}") {
+                    sh '''
+                        terraform plan \
+                          -input=false \
+                          -no-color \
+                          -out=${TF_PLAN}
+                    '''
+                }
+            }
+        }
+
+        // 7. WAIT FOR ENGINEER APPROVAL
+        stage('Approval') {
+            steps {
+                script {
+                    timeout(time: 15, unit: 'MINUTES') {
+                        input(
+                            message: 'Review the Terraform plan. Approve AWS infrastructure changes?',
+                            ok: 'Approve and Apply',
+                            submitter: 'terraform-approvers'
+                        )
+                    }
+                }
+            }
+        }
+
+        // 8. APPLY TERRAFORM PLAN TO AWS
+        stage('Terraform Apply') {
+            steps {
+                dir("${TF_DIR}") {
+                    sh '''
+                        terraform apply \
+                          -input=false \
+                          -no-color \
+                          -auto-approve \
+                          ${TF_PLAN}
+                    '''
+                }
+            }
+        }
+
+        // 9. DISPLAY TERRAFORM OUTPUTS
+        stage('Terraform Output') {
+            steps {
+                dir("${TF_DIR}") {
+                    sh '''
+                        terraform output
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'SUCCESS: AWS infrastructure deployment completed.'
+        }
+
+        failure {
+            echo 'FAILED: Terraform pipeline failed. Check Jenkins console output.'
+        }
+
+        aborted {
+            echo 'Pipeline was aborted.'
+        }
+
+        always {
+            echo 'Terraform pipeline execution finished.'
+        }
+    }
+}
