@@ -1,0 +1,42 @@
+App Assets Bucket ({account_id}-app-assets)
+KMS encryption using the existing aws_kms_key.s3 from security&permission.tf
+
+Versioning enabled
+
+All public access blocked
+
+Lifecycle rules:
+
+Day 90 → moves to STANDARD_IA (infrequent access, cheaper)
+
+Day 180 → moves to GLACIER (archival)
+
+Noncurrent versions expire after 90 days
+
+Access logs ship to the logs bucket
+
+Access Logs Bucket ({account_id}-access-logs)
+KMS encrypted, fully private
+
+Logs expire after 90 days automatically
+
+Receives logs from both the app assets and state buckets
+
+Terraform State Bucket ({account_id}-terraform-state)
+KMS encrypted, versioning enabled — every state file change is preserved
+
+Fully private, access logged
+#--------------------------------------------------------------------------------------
+
+To use the state bucket as a remote backend, add this to a backend.tf:
+
+terraform {
+  backend "s3" {
+    bucket  = "<account_id>-terraform-state"
+    key     = "production/terraform.tfstate"
+    region  = "us-east-1"
+    encrypt = true
+  }
+}
+
+#-----------------------------------------------------------------------------------------------------------

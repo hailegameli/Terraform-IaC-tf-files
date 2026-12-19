@@ -1,0 +1,73 @@
+Here's a full walkthrough of every resource in :
+
+1. VPC — aws_vpc.main
+cidr_block = "10.0.0.0/16"
+
+Copy
+The foundation of the entire network. The /16 block gives you 65,536 IP addresses to carve into subnets. DNS support and hostnames are enabled so EC2 instances get resolvable DNS names inside the VPC.
+
+2. Subnets
+Four subnets split across two Availability Zones (us-east-1a and us-east-1b):
+
+Resource	CIDR	AZ	Type
+aws_subnet.public	10.0.1.0/24	us-east-1a	Public
+aws_subnet.public_2	10.0.3.0/24	us-east-1b	Public
+aws_subnet.private	10.0.2.0/24	us-east-1a	Private
+aws_subnet.private_2	10.0.4.0/24	us-east-1b	Private
+Public subnets have map_public_ip_on_launch = true — instances launched here automatically get a public IP
+
+Private subnets have no public IP assignment — instances are only reachable internally
+
+3. Internet Gateway — aws_internet_gateway.igw
+Attached to the VPC. This is what allows resources in the public subnets to send and receive traffic from the internet. Without this, nothing in the VPC can reach the outside world.
+
+4. NAT Gateway — aws_nat_gateway.nat
+Sits in the public subnet with an Elastic IP (aws_eip.nat). It allows instances in the private subnets to initiate outbound internet traffic (e.g. downloading packages, calling APIs) without being directly reachable from the internet. The depends_on ensures the IGW exists first.
+
+5. Route Tables
+Public route table (aws_route_table.public)
+
+Has a route 0.0.0.0/0 → IGW — all outbound traffic goes directly to the internet
+
+Associated with both public subnets via aws_route_table_association.public and public_2
+
+Private route table (aws_route_table.private)
+
+Has a route 0.0.0.0/0 → NAT Gateway — outbound traffic goes through NAT, never directly to the internet
+
+Associated with both private subnets via aws_route_table_association.private and private_2
+
+6. Security Groups
+public_sg — attached to public-facing EC2 instances
+
+Inbound: HTTP (80), HTTPS (443), SSH (22) from anywhere (0.0.0.0/0)
+
+Outbound: all traffic allowed
+
+private_sg — attached to private EC2 instances
+
+Inbound: SSH (22) only from public_sg — meaning only the public EC2 can SSH into private instances, not the open internet
+
+Outbound: all traffic allowed
+
+7. EC2 Instances
+aws_instance.public_ec2 — placed in the public subnet, uses public_sg, has a public IP, accessible from the internet
+
+aws_instance.private_ec2 — placed in the private subnet, uses private_sg, no public IP, only reachable from within the VPC
+
+Overall Architecture Flow
+Internet
+   │
+   ▼
+Internet Gateway
+   │
+   ▼
+Public Subnet (10.0.1.0/24 / 10.0.3.0/24)
+   │  └── public_ec2 (public_sg: 80, 443, 22)
+   │  └── NAT Gateway
+   │
+   ▼
+Private Subnet (10.0.2.0/24 / 10.0.4.0/24)
+   └── private_ec2 (private_sg: SSH from public_sg only)
+       └── outbound via NAT Gateway
+

@@ -1,0 +1,44 @@
+Here's a breakdown of everything written to :
+
+KMS Keys
+Three purpose-scoped keys, all with automatic annual rotation enabled:
+
+alias/secrets-manager-key — encrypts Secrets Manager secrets
+
+alias/rds-encryption-key — for RDS storage encryption (reference when adding storage_encrypted to RDS)
+
+alias/s3-encryption-key — for S3 bucket server-side encryption
+
+Secrets Manager
+Three secrets, all encrypted with the secrets KMS key:
+
+production/mysql/credentials — auto-populated with the MySQL RDS endpoint from database-infrasructure.tf
+
+production/postgres/credentials — same for PostgreSQL
+
+production/app/config — generic app-level secret placeholder
+
+IAM Policies (least-privilege)
+Policy	Purpose
+SecretsManagerReadPolicy	GetSecretValue on the 3 secrets + KMS Decrypt
+CloudWatchLogsPolicy	Write logs scoped to the current account/region
+S3AppAccessPolicy	Read/write app assets bucket + KMS for SSE
+SSMSessionManagerPolicy	Enables Session Manager (no SSH needed)
+IAM Roles + Instance Profile
+ec2-app-role — for EC2 instances, gets all 4 policies attached
+
+ec2-app-instance-profile — wraps the EC2 role, ready to attach to the launch template
+
+ecs-task-execution-role — pulls images + secrets at task startup (AWS managed policy + secrets read)
+
+ecs-task-app-role — runtime permissions for the ECS app container (secrets, logs, S3)
+
+#---------------------------------------------------------------------------
+⚠️ Two follow-up wires to connect:
+
+Add iam_instance_profile { name = aws_iam_instance_profile.ec2_app.name } to the launch template in compute-infrastructue.tf
+
+Add execution_role_arn and task_role_arn to the ECS task definition pointing to the two new ECS roles
+
+Replace ChangeMe123! in the secret versions with var.db_password before applying
+#------------------------------------------------------------------------------------------

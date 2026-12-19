@@ -1,0 +1,25 @@
+Here's what was created in :
+
+Launch Template (aws_launch_template.app)
+
+Uses the existing private_sg, t3.micro, and your key pair
+
+Targets private subnets — instances won't get public IPs
+
+Auto Scaling Group (aws_autoscaling_group.app)
+
+Spans both private subnets across us-east-1a and us-east-1b
+
+Desired: 2, Min: 1, Max: 4 — references the launch template above
+
+ECS Cluster (aws_ecs_cluster.main)
+
+Fargate + Fargate Spot capacity providers
+
+Includes a sample nginx task definition and service running in private subnets
+
+EKS Cluster (aws_eks_cluster.main)
+
+IAM roles for both the cluster and node group with the required AWS managed policies
+
+Managed node group with t3.medium, same 2/1/4 scaling config, in private subnet

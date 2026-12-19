@@ -1,0 +1,36 @@
+Here's what was written to :
+
+Database Subnets (aws_subnet.db_1/db_2)
+
+Two dedicated DB subnets in us-east-1a/b using 10.0.5.0/24 and 10.0.6.0/24 — isolated from the app private subnets
+
+Associated with the existing private route table (NAT access, no public exposure)
+
+Database Subnet Group (aws_db_subnet_group.main)
+
+Shared by both RDS instances, spans both AZs for HA readiness
+
+Database Security Groups
+
+mysql_sg — allows port 3306 only from private_sg (your app instances)
+
+postgres_sg — allows port 5432 only from private_sg
+
+RDS MySQL (aws_db_instance.mysql)
+
+MySQL 8.0, db.t3.micro, 20GB, placed in the DB subnet group
+
+RDS PostgreSQL (aws_db_instance.postgres)
+
+PostgreSQL 15, db.t3.micro, 20GB, placed in the DB subnet group
+
+DynamoDB (aws_dynamodb_table.main)
+
+On-demand billing (PAY_PER_REQUEST), single id (String) hash key
+
+#-------------------------------------------------------------------------------------------
+
+⚠️ Replace the password values (ChangeMe123!) with a secrets manager reference or a Terraform variable before applying to production.
+ Example:
+password = var.db_password
+
