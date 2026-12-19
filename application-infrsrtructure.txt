@@ -1,0 +1,53 @@
+Here's what was written to :
+
+Route 53 Hosted Zone (aws_route53_zone.main)
+
+Manages DNS for your domain, driven by the var.domain_name variable (default: example.com)
+
+ACM SSL Certificate (aws_acm_certificate.main)
+
+Covers both apex (example.com) and wildcard (*.example.com)
+
+DNS-validated automatically via aws_route53_record.cert_validation + aws_acm_certificate_validation
+
+ALB Security Group (aws_security_group.alb_sg)
+
+Allows inbound 80 and 443 from anywhere — separate from the existing public_sg
+
+Application Load Balancer (aws_lb.main)
+
+Internet-facing, placed in both public subnets across two AZs
+
+Target Groups
+
+app-tg — primary target group with /health health check
+
+app-blue-tg — secondary group ready for blue/green deployments
+
+ALB Listeners
+
+Port 80 → permanent 301 redirect to HTTPS
+
+Port 443 → forwards to app-tg using TLS 1.3 policy
+
+CloudFront Distribution (aws_cloudfront_distribution.main)
+
+Origin points to the ALB over HTTPS only
+
+Forwards Host and Authorization headers + all cookies (suitable for dynamic apps)
+
+Aliases set to apex and www subdomain
+
+Route 53 Records
+
+example.com → CloudFront (alias)
+
+www.example.com → CloudFront (alias)
+
+alb.example.com → ALB directly (alias, for internal/debugging use)
+
+
+#---------------------------------------------------------------------------------------------
+#⚠️ Two things to do before applying:
+Set var.domain_name to your actual domain — either update the default or pass -var="domain_name=yourdomain.com"
+After terraform apply, copy the Route 53 nameservers from the hosted zone output and update them at your domain registrar
